@@ -345,14 +345,16 @@ dans [`docs/captures/rapport/`](docs/captures/rapport/).
 
 </details>
 
-<details>
-<summary>Interface Angular (captures 15 à 17)</summary>
+### Interface Angular
 
+**Bénéficiaires**
 ![Interface bénéficiaires](docs/captures/rapport/rapport-15.png)
-![Interface virements](docs/captures/rapport/rapport-16.png)
-![Assistant](docs/captures/rapport/rapport-17.png)
 
-</details>
+**Virements**
+![Interface virements](docs/captures/rapport/rapport-16.png)
+
+**Assistant**
+![Assistant](docs/captures/rapport/rapport-17.png)
 
 <details>
 <summary>GitHub Actions (captures 18 et 19)</summary>
