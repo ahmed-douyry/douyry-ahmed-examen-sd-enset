@@ -5,8 +5,8 @@
 Java 21, Maven, Spring Boot 3.4.3, Axon Framework 4.10.3.
 Structure inspirée de https://github.com/Hafssa-MI/Event-Sourcing-CQRS-Spring-Axon.
 
-Le parent Maven regroupe six modules. Seul beneficiary-service est implémenté
-à cette étape. Les autres modules restent des squelettes.
+Le parent Maven regroupe six modules. beneficiary-service et transfer-service sont
+implémentés. Les autres modules restent des squelettes.
 
 ### Démarrage depuis la racine
 
@@ -77,5 +77,80 @@ Conserver les captures dans docs/captures/.
 La console H2 de développement est accessible à /h2-console :
 URL jdbc:h2:file:./data/beneficiaries, utilisateur sa, mot de passe vide.
 
-La sécurité, la gateway, la découverte, MCP et les virements seront traités
+La sécurité, la gateway, la découverte et MCP seront traités
 dans les prochaines étapes. Les consoles actuelles servent au POC local.
+
+## Étape 2 : virements (CQRS / Event Sourcing)
+
+### Démarrage depuis la racine
+
+    mvn -pl transfer-service -am package
+    java -jar transfer-service/target/transfer-service-0.0.1-SNAPSHOT.jar
+
+Swagger : http://localhost:8082/swagger-ui/index.html
+Les deux services utilisent le même Axon Server et des bases H2 distinctes.
+
+### Règles métier retenues
+
+- Montant strictement supérieur à 100 DH, au maximum deux décimales.
+- La méthode privée hasSufficientBalance simule un solde de 10000 DH par
+  compte source. Un montant égal à ce solde est accepté.
+- Simulation uniquement : aucun débit ni réservation réelle ; les virements
+  successifs ne diminuent pas le solde simulé.
+- RIB source : 24 chiffres, pas entièrement nul.
+- Identifiant du bénéficiaire obligatoire. La vérification de son existence
+  dans l'autre microservice n'est pas implémentée à cette étape.
+- Date générée par le serveur ; types NORMAL et INSTANTANE.
+- État initial PENDING.
+- Transitions autorisées : PENDING vers EXECUTED, REJECTED ou CANCELED.
+- Les états finaux sont immuables ; une transition vers le même état est refusée.
+- Aucun événement n'est produit lorsqu'une règle métier est violée.
+
+L'événement TransferCreatedEvent alimente la projection H2 ; TransferStatusUpdatedEvent
+met à jour son état. L'état de l'agrégat est reconstruit à partir de ces événements.
+Les contrôles de solde sont exécutés sur la commande, jamais lors du replay.
+Les réponses de liste utilisent une enveloppe typée pour le transport JSON via Axon.
+
+### Endpoints
+
+- POST /api/transfers
+- PATCH /api/transfers/{id}/status
+- GET /api/transfers
+- GET /api/transfers/{id}
+- GET /api/transfers?beneficiaryId=...
+
+Exemple de création (remplacer beneficiaryId par un identifiant réellement créé) :
+
+    {
+      "beneficiaryId": "IDENTIFIANT_BENEFICIAIRE",
+      "sourceRib": "123456789012345678901234",
+      "amount": 500,
+      "description": "Virement de démonstration",
+      "type": "NORMAL"
+    }
+
+Exemple de changement d'état :
+
+    {"status": "EXECUTED"}
+
+### Tests et captures
+
+    python3 scripts/test-transfers.py
+
+Le script utilise un bénéficiaire existant et crée un virement de démonstration.
+Les tests Maven couvrent les seuils de montant, les données obligatoires,
+les 16 combinaisons de transitions et la reconstruction de l'état via les événements.
+Le script HTTP couvre le transport réel via Axon Server et les projections JPA.
+
+Captures à conserver dans docs/captures/ :
+
+1. POST valide : réponse 201, identifiant et état PENDING.
+2. POST avec amount=100 : réponse 400, montant strictement supérieur à 100 requis.
+3. POST avec amount=10000.01 : réponse 400, solde insuffisant.
+4. PATCH PENDING vers EXECUTED : réponse 200.
+5. PATCH EXECUTED vers CANCELED : réponse 400, transition interdite.
+6. GET par identifiant : le virement est toujours EXECUTED.
+7. Axon Server : événements TransferCreatedEvent et TransferStatusUpdatedEvent.
+8. Résumé des tests Maven et HTTP, sans les relancer :
+   tail -25 work/transfer-verify.log
+   cat work/transfer-http-tests.log
