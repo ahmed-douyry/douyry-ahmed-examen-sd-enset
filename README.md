@@ -313,3 +313,51 @@ Enregistrer les captures dans `docs/captures/` :
 La stack Docker complète et la procédure de déploiement sont documentées dans
 [docs/DEVOPS.md](docs/DEVOPS.md). Les images Java utilisent le parent Maven à la
 racine du dépôt ; le frontend de production est servi par Nginx sur le port 8080.
+
+## Captures d'écran du rapport
+
+Les captures fournies dans `screens.odt` sont conservées dans leur ordre d'origine
+dans [`docs/captures/rapport/`](docs/captures/rapport/).
+
+<details>
+<summary>API et Swagger (captures 01 à 11)</summary>
+
+![API et Swagger — capture 01](docs/captures/rapport/rapport-01.png)
+![API et Swagger — capture 02](docs/captures/rapport/rapport-02.png)
+![API et Swagger — capture 03](docs/captures/rapport/rapport-03.png)
+![API et Swagger — capture 04](docs/captures/rapport/rapport-04.png)
+![API et Swagger — capture 05](docs/captures/rapport/rapport-05.png)
+![API et Swagger — capture 06](docs/captures/rapport/rapport-06.png)
+![API et Swagger — capture 07](docs/captures/rapport/rapport-07.png)
+![API et Swagger — capture 08](docs/captures/rapport/rapport-08.png)
+![API et Swagger — capture 09](docs/captures/rapport/rapport-09.png)
+![API et Swagger — capture 10](docs/captures/rapport/rapport-10.png)
+![API et Swagger — capture 11](docs/captures/rapport/rapport-11.png)
+
+</details>
+
+<details>
+<summary>Infrastructure (captures 12 à 14)</summary>
+
+![Infrastructure — capture 12](docs/captures/rapport/rapport-12.png)
+![Infrastructure — capture 13](docs/captures/rapport/rapport-13.png)
+![Infrastructure — capture 14](docs/captures/rapport/rapport-14.png)
+
+</details>
+
+<details>
+<summary>Interface Angular (captures 15 à 17)</summary>
+
+![Interface bénéficiaires](docs/captures/rapport/rapport-15.png)
+![Interface virements](docs/captures/rapport/rapport-16.png)
+![Assistant](docs/captures/rapport/rapport-17.png)
+
+</details>
+
+<details>
+<summary>GitHub Actions (captures 18 et 19)</summary>
+
+![GitHub Actions — workflow](docs/captures/rapport/rapport-18.png)
+![GitHub Actions — capture complémentaire](docs/captures/rapport/rapport-19.png)
+
+</details>
