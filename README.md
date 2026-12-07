@@ -209,3 +209,65 @@ Swagger : http://localhost:8083/swagger-ui/index.html
 
 Le test HTTP MCP ne consomme aucun crédit OpenAI.
 La génération avec OpenAI doit être validée séparément avec une clé configurée.
+
+## Étape 4 : configuration, découverte et passerelle
+
+Spring Cloud 2024.0.1 est associé à Spring Boot 3.4.3.
+Les services consomment obligatoirement Config Server au démarrage
+(spring.config.import sans optional). Config Server lit config-repo/ avec
+le profil native ; le dossier est versionné dans ce dépôt Git.
+Les changements de configuration nécessitent un redémarrage du service concerné.
+
+OPENAI_API_KEY reste une variable d'environnement du chatbot : elle n'est pas
+déplacée dans le dépôt de configuration et n'est pas exposée par Config Server.
+
+### Ordre de démarrage désormais nécessaire
+
+Exécuter les JAR depuis la racine du projet, dans des terminaux distincts :
+
+1. docker --context default compose up -d axonserver
+2. java -XX:TieredStopAtLevel=1 -Xmx256m -jar config-service/target/config-service-0.0.1-SNAPSHOT.jar
+3. java -XX:TieredStopAtLevel=1 -Xmx256m -jar discovery-service/target/discovery-service-0.0.1-SNAPSHOT.jar
+4. java -XX:TieredStopAtLevel=1 -Xmx256m -jar beneficiary-service/target/beneficiary-service-0.0.1-SNAPSHOT.jar
+5. java -XX:TieredStopAtLevel=1 -Xmx256m -jar transfer-service/target/transfer-service-0.0.1-SNAPSHOT.jar
+6. java -XX:TieredStopAtLevel=1 -Xmx256m -jar chat-bot-service/target/chat-bot-service-0.0.1-SNAPSHOT.jar
+7. java -XX:TieredStopAtLevel=1 -Xmx256m -jar gateway-service/target/gateway-service-0.0.1-SNAPSHOT.jar
+
+Attendre le démarrage du Config Server, puis d'Eureka et des deux services MCP
+avant le chatbot. Les commandes de lancement des étapes précédentes nécessitent
+désormais ces dépendances. Ne pas relancer les instances déjà démarrées.
+
+### Routes réactives
+
+Gateway utilise WebFlux et le load balancer avec les noms enregistrés dans Eureka.
+Aucune adresse fixe des services métier n'est inscrite dans les routes.
+
+| Chemin | Destination Eureka |
+|---|---|
+| /api/beneficiaries et sous-chemins | lb://beneficiary-service |
+| /api/transfers et sous-chemins | lb://transfer-service |
+| /api/chat et sous-chemins | lb://chat-bot-service |
+
+Les préfixes sont conservés. CORS autorise les frontends locaux sur 4200, 5173 et 3000.
+Les URL directes des services restent disponibles pour Swagger et MCP.
+
+### Vérification et captures
+
+    python3 scripts/test-infrastructure.py
+
+- http://localhost:9999/beneficiary-service/default : configuration distante.
+- http://localhost:8081/actuator/info : configuration-source = config-server,
+  preuve que le client a chargé la configuration centralisée.
+- http://localhost:8761 : quatre applications UP (bénéficiaires, virements,
+  chatbot et gateway). Le serveur Eureka ne s'enregistre pas lui-même.
+- http://localhost:8888/api/beneficiaries : liste via Gateway.
+- http://localhost:8888/api/transfers : liste via Gateway.
+- http://localhost:8888/api/chat/tools : découverte MCP via Gateway.
+
+Pour les captures de validation sans relancer :
+
+    tail -20 work/infrastructure-build.log
+    cat work/infrastructure-tests.log
+
+Les tests HTTP vérifient les configurations effectives, les inscriptions Eureka,
+l'égalité des lectures directes et via Gateway, le routage vers MCP et le préflight CORS.
