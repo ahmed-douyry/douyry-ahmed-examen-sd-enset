@@ -154,3 +154,58 @@ Captures à conserver dans docs/captures/ :
 8. Résumé des tests Maven et HTTP, sans les relancer :
    tail -25 work/transfer-verify.log
    cat work/transfer-http-tests.log
+
+## Étape 3 : chatbot OpenAI et MCP
+
+Spring AI 1.0.0. Les services métier exposent des serveurs MCP SSE sur /sse.
+Le chatbot sur le port 8083 découvre leurs outils via de vraies connexions MCP.
+
+Outils en lecture seule :
+- beneficiary-service : listBeneficiaries, getBeneficiaryById.
+- transfer-service : listTransfers, getTransferById, getTransfersByBeneficiary.
+
+Chaque outil passe par QueryGateway ; aucun outil ne permet une écriture.
+Les endpoints de diagnostic du chatbot montrent la découverte et les appels MCP,
+indépendamment du modèle. Le chatbot est sans historique persistant à cette étape.
+
+### Démarrage
+
+Démarrer Axon, les bénéficiaires et les virements avant le chatbot.
+Configurer OPENAI_API_KEY dans l'environnement du processus, jamais dans Git.
+La clé doit être une nouvelle clé valide ; révoquer toute clé publiée dans un chat.
+Modèle configurable par OPENAI_MODEL (défaut : gpt-4o-mini).
+
+    java -XX:TieredStopAtLevel=1 -jar chat-bot-service/target/chat-bot-service-0.0.1-SNAPSHOT.jar
+
+Sans clé, MCP reste utilisable ; POST /api/chat retourne 503.
+Avec une clé, POST /api/chat envoie la question à OpenAI et les outils MCP
+permettent au modèle de consulter les données métier. Les données utilisées
+pour répondre peuvent donc être transmises au fournisseur OpenAI.
+
+Swagger : http://localhost:8083/swagger-ui/index.html
+
+### Captures
+
+1. GET /api/chat/tools : deux serveurs et cinq outils de lecture.
+2. POST /api/chat/tools/call :
+
+       {"server":"beneficiary-service","tool":"listBeneficiaries","arguments":{}}
+
+   Capture de la réponse MCP contenant les bénéficiaires.
+3. Même endpoint :
+
+       {"server":"transfer-service","tool":"listTransfers","arguments":{}}
+
+   Capture de la réponse MCP contenant les virements.
+4. Après configuration d'une nouvelle clé, POST /api/chat :
+
+       {"message":"Liste les virements enregistrés et indique leur état."}
+
+   Capture de la réponse générée par OpenAI.
+5. Sans relancer les tests :
+
+       cat work/mcp-tests.log
+       tail -20 work/chat-tests.log
+
+Le test HTTP MCP ne consomme aucun crédit OpenAI.
+La génération avec OpenAI doit être validée séparément avec une clé configurée.
