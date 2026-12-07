@@ -1,0 +1,329 @@
+<section class="page-enter">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-line"></span> OPÉRATIONS</div>
+      <h1>Virements</h1>
+      <p class="page-description">Suivez et gérez les virements vers vos bénéficiaires.</p>
+    </div>
+    <button
+      type="button"
+      class="button button-primary"
+      [attr.aria-expanded]="formOpen()"
+      aria-controls="transfer-form"
+      (click)="toggleForm()"
+    >
+      <span class="button-symbol" aria-hidden="true">{{ formOpen() ? '−' : '+' }}</span>
+      {{ formOpen() ? 'Fermer le formulaire' : 'Nouveau virement' }}
+    </button>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <span class="stat-label">Virements affichés</span>
+      <strong>{{ transfers().length }}</strong>
+      <span class="stat-mark" aria-hidden="true">↗</span>
+    </div>
+    <div class="stat-card stat-card-accent">
+      <span class="stat-label">En attente</span>
+      <strong>{{ pendingCount() }}</strong>
+      <span class="stat-mark" aria-hidden="true">◷</span>
+    </div>
+    <div class="stat-note">
+      <span class="balance-mark" aria-hidden="true">i</span>
+      <span>Solde simulé côté service : <strong>10&nbsp;000 DH</strong></span>
+    </div>
+  </div>
+
+  <section
+    id="transfer-form"
+    class="disclosure-panel"
+    [class.disclosure-panel-closed]="!formOpen()"
+    [attr.inert]="formOpen() ? null : ''"
+    [attr.aria-hidden]="!formOpen()"
+    aria-labelledby="transfer-form-title"
+  >
+    <div class="disclosure-inner">
+      <div class="surface-card form-card">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">NOUVELLE OPÉRATION</span>
+            <h2 id="transfer-form-title">Préparer un virement</h2>
+          </div>
+          <span class="form-step">01 <span>/</span> 01</span>
+        </div>
+
+        @if (loadError()) {
+          <div class="inline-alert inline-alert-error" role="alert">{{ loadError() }}</div>
+        }
+        @if (beneficiaryError()) {
+          <div class="inline-alert inline-alert-error" role="alert">{{ beneficiaryError() }}</div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <div class="form-grid">
+            <div class="field field-wide">
+              <label for="transfer-beneficiary">Bénéficiaire <span aria-hidden="true">*</span></label>
+              <select
+                id="transfer-beneficiary"
+                name="beneficiaryId"
+                formControlName="beneficiaryId"
+                [disabled]="beneficiariesLoading() || beneficiaries().length === 0"
+                [class.field-invalid]="hasFieldError('beneficiaryId')"
+                [attr.aria-invalid]="hasFieldError('beneficiaryId')"
+                aria-describedby="transfer-beneficiary-error"
+              >
+                <option value="" disabled>
+                  {{ beneficiariesLoading() ? 'Chargement des bénéficiaires…' : 'Sélectionner un bénéficiaire' }}
+                </option>
+                @for (beneficiary of beneficiaries(); track beneficiary.id) {
+                  <option [value]="beneficiary.id">{{ beneficiary.prenom }} {{ beneficiary.nom }} · {{ beneficiary.typePersonne === 'PHYSIQUE' ? 'Physique' : 'Morale' }}</option>
+                }
+              </select>
+              @if (hasFieldError('beneficiaryId')) {
+                <small id="transfer-beneficiary-error" class="field-error">Sélectionnez un bénéficiaire.</small>
+              }
+              @if (!beneficiariesLoading() && beneficiaries().length === 0 && !beneficiaryError()) {
+                <small class="field-error">Ajoutez d’abord un bénéficiaire pour créer un virement.</small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="transfer-source-rib">RIB du compte source <span aria-hidden="true">*</span></label>
+              <input
+                id="transfer-source-rib"
+                name="sourceRib"
+                type="text"
+                formControlName="sourceRib"
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="24"
+                placeholder="24 chiffres…"
+                [class.field-invalid]="hasFieldError('sourceRib')"
+                [attr.aria-invalid]="hasFieldError('sourceRib')"
+                aria-describedby="transfer-source-rib-hint transfer-source-rib-error"
+              />
+              <small id="transfer-source-rib-hint" class="field-hint">24 chiffres, pas entièrement nul.</small>
+              @if (hasFieldError('sourceRib')) {
+                <small id="transfer-source-rib-error" class="field-error">Le RIB doit contenir 24 chiffres et ne peut pas être entièrement nul.</small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="transfer-amount">Montant <span aria-hidden="true">*</span></label>
+              <div class="input-suffix">
+                <input
+                  id="transfer-amount"
+                  name="amount"
+                  type="text"
+                  formControlName="amount"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  placeholder="500,00…"
+                  [class.field-invalid]="hasFieldError('amount')"
+                  [attr.aria-invalid]="hasFieldError('amount')"
+                  aria-describedby="transfer-amount-hint transfer-amount-error"
+                />
+                <span aria-hidden="true">DH</span>
+              </div>
+              <small id="transfer-amount-hint" class="field-hint">Strictement supérieur à 100 DH · 2 décimales maximum.</small>
+              @if (hasFieldError('amount')) {
+                <small id="transfer-amount-error" class="field-error">
+                  @if (amountControl.hasError('required')) {
+                    Le montant est obligatoire.
+                  } @else if (amountControl.hasError('minimumAmount')) {
+                    Le montant doit être supérieur à 100 DH.
+                  } @else {
+                    Utilisez au maximum 2 décimales.
+                  }
+                </small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="transfer-type">Type de virement <span aria-hidden="true">*</span></label>
+              <select id="transfer-type" name="type" formControlName="type">
+                @for (type of types; track type) {
+                  <option [value]="type">{{ type === 'NORMAL' ? 'Normal' : 'Instantané' }}</option>
+                }
+              </select>
+              <small class="field-hint">L’état initial sera « En attente ».</small>
+            </div>
+
+            <div class="field field-wide">
+              <label for="transfer-description">Description <span aria-hidden="true">*</span></label>
+              <textarea
+                id="transfer-description"
+                name="description"
+                formControlName="description"
+                rows="3"
+                maxlength="500"
+                autocomplete="off"
+                placeholder="Ex. Virement de test…"
+                [class.field-invalid]="hasFieldError('description')"
+                [attr.aria-invalid]="hasFieldError('description')"
+                aria-describedby="transfer-description-hint transfer-description-error"
+              ></textarea>
+              <small id="transfer-description-hint" class="field-hint">500 caractères maximum.</small>
+              @if (hasFieldError('description')) {
+                <small id="transfer-description-error" class="field-error">
+                  @if (form.controls.description.hasError('required')) {
+                    La description est obligatoire.
+                  } @else {
+                    500 caractères maximum.
+                  }
+                </small>
+              }
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <span class="required-note"><span aria-hidden="true">*</span> Champs obligatoires</span>
+            <button type="submit" class="button button-primary" [disabled]="saving() || beneficiaries().length === 0">
+              @if (saving()) {
+                <span class="spinner" aria-hidden="true"></span> Enregistrement…
+              } @else {
+                Créer le virement
+              }
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface-card list-card" aria-labelledby="transfer-list-title">
+    <div class="section-heading list-heading">
+      <div>
+        <span class="eyebrow">HISTORIQUE</span>
+        <h2 id="transfer-list-title">Tous les virements</h2>
+      </div>
+      @if (refreshing()) {
+        <span class="refresh-indicator" role="status"><span class="spinner spinner-small" aria-hidden="true"></span> Actualisation…</span>
+      } @else {
+        <button type="button" class="button button-quiet" (click)="reloadTransfers()">Actualiser</button>
+      }
+    </div>
+
+    <div class="filter-row">
+      <label for="beneficiary-filter">Filtrer par bénéficiaire</label>
+      <select
+        id="beneficiary-filter"
+        name="beneficiaryFilter"
+        [value]="selectedBeneficiaryId()"
+        [disabled]="beneficiariesLoading()"
+        (change)="changeFilter($event)"
+      >
+        <option value="">Tous les bénéficiaires</option>
+        @for (beneficiary of beneficiaries(); track beneficiary.id) {
+          <option [value]="beneficiary.id">{{ beneficiary.prenom }} {{ beneficiary.nom }}</option>
+        }
+      </select>
+      @if (selectedBeneficiaryId()) {
+        <span class="filter-active">Filtre actif</span>
+      }
+    </div>
+
+    @if (loadError()) {
+      <div class="inline-alert inline-alert-error" role="alert">{{ loadError() }}</div>
+    }
+    @if (projectionNotice()) {
+      <div class="inline-alert inline-alert-info" role="status">{{ projectionNotice() }}</div>
+    }
+
+    @if (loading()) {
+      <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span> Chargement des virements…</div>
+    } @else if (loadError() && !loaded()) {
+      <div class="empty-state">
+        <span class="empty-mark" aria-hidden="true">!</span>
+        <h3>La liste n’est pas disponible</h3>
+        <p>Vérifiez la passerelle locale puis réessayez.</p>
+        <button type="button" class="button button-secondary" (click)="reloadTransfers()">Réessayer</button>
+      </div>
+    } @else if (transfers().length === 0) {
+      <div class="empty-state">
+        <span class="empty-mark" aria-hidden="true">↗</span>
+        <h3>Aucun virement pour le moment</h3>
+        <p>Les virements créés apparaîtront ici avec leur état et leur bénéficiaire.</p>
+        <button type="button" class="button button-secondary" (click)="toggleForm()">Créer un virement</button>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table transfer-table">
+          <thead>
+            <tr>
+              <th scope="col">Bénéficiaire</th>
+              <th scope="col">Montant</th>
+              <th scope="col">Date</th>
+              <th scope="col">État</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (transfer of transfers(); track transfer.id) {
+              <tr [class.row-highlight]="highlightedId() === transfer.id">
+                <td>
+                  <div class="transfer-person">
+                    <strong>{{ beneficiaryName(transfer.beneficiaryId) }}</strong>
+                    <small>{{ transfer.description }}</small>
+                    <small class="transfer-meta">{{ transfer.type === 'NORMAL' ? 'Normal' : 'Instantané' }} · {{ maskedRib(transfer.sourceRib) }}</small>
+                  </div>
+                </td>
+                <td class="amount-cell">{{ transfer.amount | number:'1.2-2':'fr-MA' }} <small>DH</small></td>
+                <td class="date-cell">{{ transfer.date | date:'d MMM y, HH:mm':'':'fr-MA' }}</td>
+                <td>
+                  <span class="status-badge" [class]="'status-badge status-' + transfer.status.toLowerCase()">
+                    <span class="status-dot" aria-hidden="true"></span>{{ statusLabels[transfer.status] }}
+                  </span>
+                </td>
+                <td>
+                  @if (transfer.status === 'PENDING') {
+                    <div class="row-actions">
+                      <button
+                        type="button"
+                        class="action-button action-execute"
+                        [disabled]="isUpdating(transfer.id)"
+                        [attr.aria-label]="'Exécuter le virement vers ' + beneficiaryName(transfer.beneficiaryId)"
+                        (click)="requestStatusChange(transfer.id, 'EXECUTED')"
+                      >Exécuter</button>
+                      <button
+                        type="button"
+                        class="action-button action-reject"
+                        [disabled]="isUpdating(transfer.id)"
+                        [attr.aria-label]="'Refuser le virement vers ' + beneficiaryName(transfer.beneficiaryId)"
+                        (click)="requestStatusChange(transfer.id, 'REJECTED')"
+                      >Refuser</button>
+                      <button
+                        type="button"
+                        class="action-button action-cancel"
+                        [disabled]="isUpdating(transfer.id)"
+                        [attr.aria-label]="'Annuler le virement vers ' + beneficiaryName(transfer.beneficiaryId)"
+                        (click)="requestStatusChange(transfer.id, 'CANCELED')"
+                      >Annuler</button>
+                      @if (isUpdating(transfer.id)) {
+                        <span class="spinner spinner-small" role="status" aria-label="Mise à jour en cours"></span>
+                      }
+                    </div>
+                  } @else {
+                    <span class="final-state">État définitif</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <dialog #cancelDialog class="confirm-dialog" aria-labelledby="cancel-dialog-title" (close)="onCancelDialogClosed()">
+    <div class="dialog-content">
+      <span class="dialog-icon" aria-hidden="true">!</span>
+      <h2 id="cancel-dialog-title">Annuler ce virement ?</h2>
+      <p>Cette action est définitive et ne peut être effectuée que lorsque le virement est en attente.</p>
+      <div class="dialog-actions">
+        <button type="button" class="button button-quiet" (click)="closeCancellation()">Retour</button>
+        <button type="button" class="button button-danger" (click)="confirmCancellation()">Confirmer l’annulation</button>
+      </div>
+    </div>
+  </dialog>
+</section>

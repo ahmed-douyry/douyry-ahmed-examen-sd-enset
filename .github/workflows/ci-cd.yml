@@ -1,0 +1,244 @@
+name: CI and deployment
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the published commit to the configured Docker host
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compile and test Spring Boot modules
+        run: ./mvnw -B -ntp verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build -- --configuration production
+      - name: Run Angular unit tests when specs exist
+        shell: bash
+        run: |
+          if find src -name '*.spec.ts' -print -quit | grep -q .; then
+            npm test -- --watch=false --browsers=ChromeHeadless
+          else
+            echo "No Angular spec files are present; skipping the Karma test command."
+          fi
+
+  docker-build:
+    needs: [backend-tests, frontend]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - module: beneficiary-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8081"
+          - module: transfer-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8082"
+          - module: chat-bot-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8083"
+          - module: discovery-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8761"
+          - module: gateway-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8888"
+          - module: config-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "9999"
+          - module: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+            port: "8080"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: false
+          tags: examen-sd/${{ matrix.module }}:ci
+          build-args: |
+            MODULE=${{ matrix.module }}
+            SERVICE_PORT=${{ matrix.port }}
+          cache-from: type=gha,scope=${{ matrix.module }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.module }}
+
+  publish-images:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [backend-tests, frontend, docker-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - module: beneficiary-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8081"
+          - module: transfer-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8082"
+          - module: chat-bot-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8083"
+          - module: discovery-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8761"
+          - module: gateway-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "8888"
+          - module: config-service
+            context: .
+            dockerfile: docker/spring-service.Dockerfile
+            port: "9999"
+          - module: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+            port: "8080"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ghcr.io/${{ github.repository }}/${{ matrix.module }}:${{ github.sha }}
+          build-args: |
+            MODULE=${{ matrix.module }}
+            SERVICE_PORT=${{ matrix.port }}
+          cache-from: type=gha,scope=${{ matrix.module }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.module }}
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    needs: publish-images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare deployment files
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set +x
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          install -m 700 -d "$RUNNER_TEMP/deploy-ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy-ssh/id"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/deploy-ssh/id" "$RUNNER_TEMP/deploy-ssh/known_hosts"
+          printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\nOPENAI_API_KEY=%s\n' \
+            "$IMAGE_PREFIX" "$IMAGE_TAG" "$OPENAI_API_KEY" > "$RUNNER_TEMP/deploy.env"
+          chmod 600 "$RUNNER_TEMP/deploy.env"
+      - name: Copy stack configuration to the host
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set +x
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_PATH"
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]]
+          port="${DEPLOY_PORT:-22}"
+          ssh_options=(-i "$RUNNER_TEMP/deploy-ssh/id" -p "$port"
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts")
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh "${ssh_options[@]}" "$target" "mkdir -p '$DEPLOY_PATH'"
+          scp -i "$RUNNER_TEMP/deploy-ssh/id" -P "$port" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts" \
+            compose.yaml "$target:$DEPLOY_PATH/"
+          scp -i "$RUNNER_TEMP/deploy-ssh/id" -P "$port" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts" \
+            "$RUNNER_TEMP/deploy.env" "$target:$DEPLOY_PATH/.env"
+          ssh "${ssh_options[@]}" "$target" "chmod 600 '$DEPLOY_PATH/.env'"
+          scp -r -i "$RUNNER_TEMP/deploy-ssh/id" -P "$port" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts" \
+            config-repo "$target:$DEPLOY_PATH/"
+      - name: Pull and start the requested image version
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +x
+          port="${DEPLOY_PORT:-22}"
+          ssh_options=(-i "$RUNNER_TEMP/deploy-ssh/id" -p "$port"
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/deploy-ssh/known_hosts")
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          printf '%s' "$GHCR_TOKEN" | ssh "${ssh_options[@]}" "$target" \
+            "docker login ghcr.io --username '$GHCR_USERNAME' --password-stdin"
+          ssh "${ssh_options[@]}" "$target" \
+            "cd '$DEPLOY_PATH' && docker compose pull && docker compose up -d --no-build --wait --wait-timeout 300 && docker compose ps"

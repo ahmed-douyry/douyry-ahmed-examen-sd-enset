@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.vscode
+**/target
+**/node_modules
+**/dist
+**/data
+**/.env*
+**/*.log
+work
+docs
+frontend
+*.mv.db
+*.trace.db

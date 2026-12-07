@@ -5,7 +5,7 @@ services:
     environment:
       AXONIQ_AXONSERVER_STANDALONE: "true"
       AXONIQ_AXONSERVER_NAME: examen-axon
-      AXONIQ_AXONSERVER_HOSTNAME: localhost
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
       AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
     ports:
       - "127.0.0.1:8024:8024"
@@ -13,6 +13,185 @@ services:
     volumes:
       - axon-data:/axonserver/data
       - axon-events:/axonserver/events
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8024/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  config-service:
+    image: ${IMAGE_PREFIX:-local}/config-service:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: docker/spring-service.Dockerfile
+      args:
+        MODULE: config-service
+        SERVICE_PORT: "9999"
+    environment:
+      SERVER_PORT: "9999"
+      CONFIG_REPO_LOCATION: file:/config-repo/
+    volumes:
+      - ./config-repo:/config-repo:ro
+    ports:
+      - "127.0.0.1:9999:9999"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error --max-time 3 http://127.0.0.1:9999/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  discovery-service:
+    image: ${IMAGE_PREFIX:-local}/discovery-service:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: docker/spring-service.Dockerfile
+      args:
+        MODULE: discovery-service
+        SERVICE_PORT: "8761"
+    environment:
+      SERVER_PORT: "8761"
+      CONFIG_SERVER_URL: http://config-service:9999
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    depends_on:
+      config-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8761:8761"
+    restart: unless-stopped
+
+  beneficiary-service:
+    image: ${IMAGE_PREFIX:-local}/beneficiary-service:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: docker/spring-service.Dockerfile
+      args:
+        MODULE: beneficiary-service
+        SERVICE_PORT: "8081"
+    environment:
+      SERVER_PORT: "8081"
+      CONFIG_SERVER_URL: http://config-service:9999
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      AXON_SERVER: axonserver:8124
+    depends_on:
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      axonserver:
+        condition: service_healthy
+    volumes:
+      - beneficiary-data:/app/data
+    restart: unless-stopped
+
+  transfer-service:
+    image: ${IMAGE_PREFIX:-local}/transfer-service:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: docker/spring-service.Dockerfile
+      args:
+        MODULE: transfer-service
+        SERVICE_PORT: "8082"
+    environment:
+      SERVER_PORT: "8082"
+      CONFIG_SERVER_URL: http://config-service:9999
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      AXON_SERVER: axonserver:8124
+    depends_on:
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      axonserver:
+        condition: service_healthy
+    volumes:
+      - transfer-data:/app/data
+    restart: unless-stopped
+
+  chat-bot-service:
+    image: ${IMAGE_PREFIX:-local}/chat-bot-service:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: docker/spring-service.Dockerfile
+      args:
+        MODULE: chat-bot-service
+        SERVICE_PORT: "8083"
+    environment:
+      SERVER_PORT: "8083"
+      CONFIG_SERVER_URL: http://config-service:9999
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      BENEFICIARY_URL: http://beneficiary-service:8081
+      TRANSFER_URL: http://transfer-service:8082
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-not-configured}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    depends_on:
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      beneficiary-service:
+        condition: service_healthy
+      transfer-service:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway-service:
+    image: ${IMAGE_PREFIX:-local}/gateway-service:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: docker/spring-service.Dockerfile
+      args:
+        MODULE: gateway-service
+        SERVICE_PORT: "8888"
+    environment:
+      SERVER_PORT: "8888"
+      CONFIG_SERVER_URL: http://config-service:9999
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    depends_on:
+      config-service:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+      beneficiary-service:
+        condition: service_healthy
+      transfer-service:
+        condition: service_healthy
+      chat-bot-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8888:8888"
+    restart: unless-stopped
+
+  frontend:
+    image: ${IMAGE_PREFIX:-local}/frontend:${IMAGE_TAG:-dev}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   axon-data:
+    name: examen-sd_axon-data
   axon-events:
+    name: examen-sd_axon-events
+  beneficiary-data:
+  transfer-data:
+
+networks:
+  default:
+    name: examen-sd_default
+    driver: bridge

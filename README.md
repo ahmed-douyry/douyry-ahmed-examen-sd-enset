@@ -271,3 +271,45 @@ Pour les captures de validation sans relancer :
 
 Les tests HTTP vérifient les configurations effectives, les inscriptions Eureka,
 l'égalité des lectures directes et via Gateway, le routage vers MCP et le préflight CORS.
+
+## Frontend Angular
+
+Le frontend standalone utilise Tailwind CSS et transmet toutes ses requêtes au proxy
+Angular `/api`, redirigé vers `http://localhost:8888`. Démarrer les services backend
+existants et la passerelle avant de lancer l’interface ; ne pas lancer de deuxième instance.
+
+Depuis la racine du dépôt :
+
+    cd frontend
+    npm ci
+    npm start
+
+Ouvrir http://localhost:4200. Les pages sont accessibles depuis la navigation :
+Bénéficiaires, Virements et Assistant. Pour compiler le frontend :
+
+    cd frontend
+    npm run build
+
+Le chatbot utilise la configuration OpenAI du backend uniquement. Aucune clé ne doit
+être ajoutée au frontend. Sans `OPENAI_API_KEY` côté service, l’API de conversation
+répond 503 ; l’interface affiche l’erreur et ne fabrique pas de réponse. L’historique
+du chat reste visuel dans la page : le backend reçoit chaque message indépendamment.
+
+### Captures frontend pour le rapport
+
+Enregistrer les captures dans `docs/captures/` :
+
+1. `frontend-beneficiaires.png` — liste des bénéficiaires puis formulaire de création ouvert.
+2. `frontend-beneficiaire-valide.png` — bénéficiaire créé, visible dans la liste et brièvement mis en évidence.
+3. `frontend-virements.png` — liste avec badges d’état et filtre par bénéficiaire.
+4. `frontend-virement-en-attente.png` — formulaire de virement et ligne créée en état « En attente ».
+5. `frontend-transition-virement.png` — confirmation d’annulation ou état final, actions masquées.
+6. `frontend-assistant.png` — question et réponse réelle du service, uniquement si OpenAI est configuré.
+7. `frontend-assistant-indisponible.png` — à défaut, erreur 503/502 visible sans réponse simulée.
+8. `frontend-mobile.png` — une des pages en largeur mobile, avec navigation et contrôles visibles.
+
+## Étape 8 : Docker, CI et déploiement
+
+La stack Docker complète et la procédure de déploiement sont documentées dans
+[docs/DEVOPS.md](docs/DEVOPS.md). Les images Java utilisent le parent Maven à la
+racine du dépôt ; le frontend de production est servi par Nginx sur le port 8080.

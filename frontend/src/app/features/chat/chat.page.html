@@ -1,0 +1,95 @@
+<section class="page-enter chat-page">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-line"></span> AIDE À LA CONSULTATION</div>
+      <h1>Assistant</h1>
+      <p class="page-description">Posez vos questions sur les bénéficiaires et les virements.</p>
+    </div>
+    <span class="assistant-readonly"><span aria-hidden="true">●</span> Lecture seule</span>
+  </div>
+
+  <section class="chat-shell surface-card" aria-labelledby="conversation-title">
+    <header class="chat-header">
+      <div class="assistant-identity">
+        <span class="assistant-avatar" aria-hidden="true">R</span>
+        <div>
+          <h2 id="conversation-title">Assistant Rive</h2>
+          <span class="assistant-subtitle"><span class="status-dot status-dot-green" aria-hidden="true"></span> Consultation des données métier</span>
+        </div>
+      </div>
+      <span class="chat-session">SESSION EN COURS</span>
+    </header>
+
+    <div class="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Historique de la conversation">
+      @if (entries().length === 0) {
+        <div class="chat-empty">
+          <span class="chat-empty-mark" aria-hidden="true">R</span>
+          <h3>Que souhaitez-vous consulter&nbsp;?</h3>
+          <p>Les réponses proviennent du service conversationnel et de ses outils en lecture seule.</p>
+          <div class="prompt-examples" aria-label="Exemples de questions">
+            @for (example of examples; track example) {
+              <button type="button" class="prompt-chip" (click)="useExample(example)">{{ example }}</button>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="message-list">
+          @for (entry of entries(); track entry.id) {
+            <article class="chat-message" [class.chat-message-user]="entry.role === 'user'">
+              <span class="message-avatar" [class.message-avatar-user]="entry.role === 'user'" aria-hidden="true">
+                {{ entry.role === 'user' ? 'Vous' : 'R' }}
+              </span>
+              <div class="message-body">
+                <div class="message-meta">
+                  <strong>{{ entry.role === 'user' ? 'Vous' : 'Assistant' }}</strong>
+                  <time [attr.datetime]="entry.createdAt.toISOString()">{{ entry.createdAt | date:'HH:mm':'':'fr-MA' }}</time>
+                </div>
+                <p>{{ entry.content }}</p>
+              </div>
+            </article>
+          }
+          @if (sending()) {
+            <div class="chat-message" role="status" aria-label="Réponse en cours">
+              <span class="message-avatar" aria-hidden="true">R</span>
+              <div class="message-body">
+                <div class="message-meta"><strong>Assistant</strong><span>Réponse en cours…</span></div>
+                <div class="typing-indicator" aria-hidden="true"><span></span><span></span><span></span></div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    @if (chatError()) {
+      <div class="chat-error" role="alert">
+        <span class="chat-error-icon" aria-hidden="true">!</span>
+        <p>{{ chatError() }}</p>
+      </div>
+    }
+
+    <form class="chat-composer" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <label class="sr-only" for="chat-message">Votre question</label>
+      <textarea
+        id="chat-message"
+        name="message"
+        formControlName="message"
+        rows="2"
+        maxlength="4000"
+        autocomplete="off"
+        placeholder="Écrivez votre question…"
+        aria-describedby="chat-composer-hint"
+      ></textarea>
+      <div class="composer-footer">
+        <span id="chat-composer-hint">Lecture seule · aucune opération bancaire ne peut être effectuée</span>
+        <button type="submit" class="send-button" [disabled]="sending()" aria-label="Envoyer la question">
+          @if (sending()) {
+            <span class="spinner spinner-light" aria-hidden="true"></span>
+          } @else {
+            <span aria-hidden="true">↑</span>
+          }
+        </button>
+      </div>
+    </form>
+  </section>
+</section>

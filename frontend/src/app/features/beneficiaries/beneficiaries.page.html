@@ -1,0 +1,225 @@
+<section class="page-enter">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-line"></span> CARNET DE CONTACTS</div>
+      <h1>Bénéficiaires</h1>
+      <p class="page-description">Gérez les destinataires de vos virements en toute simplicité.</p>
+    </div>
+    <button
+      type="button"
+      class="button button-primary"
+      [attr.aria-expanded]="formOpen()"
+      aria-controls="beneficiary-form"
+      (click)="toggleForm()"
+    >
+      <span class="button-symbol" aria-hidden="true">{{ formOpen() ? '−' : '+' }}</span>
+      {{ formOpen() ? 'Fermer le formulaire' : 'Ajouter un bénéficiaire' }}
+    </button>
+  </div>
+
+  <div class="summary-strip">
+    <div class="summary-primary">
+      <span class="summary-icon" aria-hidden="true">B</span>
+      <div>
+        <span class="summary-label">Contacts enregistrés</span>
+        <strong class="summary-value">{{ beneficiaries().length }}</strong>
+      </div>
+    </div>
+    <span class="summary-caption">Vos bénéficiaires sont prêts pour un virement.</span>
+  </div>
+
+  <section
+    id="beneficiary-form"
+    class="disclosure-panel"
+    [class.disclosure-panel-closed]="!formOpen()"
+    [attr.inert]="formOpen() ? null : ''"
+    [attr.aria-hidden]="!formOpen()"
+    aria-labelledby="beneficiary-form-title"
+  >
+    <div class="disclosure-inner">
+      <div class="surface-card form-card">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">NOUVEAU CONTACT</span>
+            <h2 id="beneficiary-form-title">Ajouter un bénéficiaire</h2>
+          </div>
+          <span class="form-step">01 <span>/</span> 01</span>
+        </div>
+
+        @if (loadError()) {
+          <div class="inline-alert inline-alert-error" role="alert">{{ loadError() }}</div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <div class="form-grid">
+            <div class="field">
+              <label for="beneficiary-last-name">Nom <span aria-hidden="true">*</span></label>
+              <input
+                id="beneficiary-last-name"
+                name="nom"
+                type="text"
+                formControlName="nom"
+                autocomplete="off"
+                maxlength="100"
+                placeholder="Ex. Douyry…"
+                [class.field-invalid]="hasError('nom')"
+                [attr.aria-invalid]="hasError('nom')"
+                aria-describedby="beneficiary-last-name-hint beneficiary-last-name-error"
+              />
+              <small id="beneficiary-last-name-hint" class="field-hint">100 caractères maximum</small>
+              @if (hasError('nom')) {
+                <small id="beneficiary-last-name-error" class="field-error">
+                  @if (form.controls.nom.hasError('required')) {
+                    Le nom est obligatoire.
+                  } @else {
+                    100 caractères maximum.
+                  }
+                </small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="beneficiary-first-name">Prénom <span aria-hidden="true">*</span></label>
+              <input
+                id="beneficiary-first-name"
+                name="prenom"
+                type="text"
+                formControlName="prenom"
+                autocomplete="off"
+                maxlength="100"
+                placeholder="Ex. Ahmed…"
+                [class.field-invalid]="hasError('prenom')"
+                [attr.aria-invalid]="hasError('prenom')"
+                aria-describedby="beneficiary-first-name-hint beneficiary-first-name-error"
+              />
+              <small id="beneficiary-first-name-hint" class="field-hint">100 caractères maximum</small>
+              @if (hasError('prenom')) {
+                <small id="beneficiary-first-name-error" class="field-error">
+                  @if (form.controls.prenom.hasError('required')) {
+                    Le prénom est obligatoire.
+                  } @else {
+                    100 caractères maximum.
+                  }
+                </small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="beneficiary-type">Type de personne <span aria-hidden="true">*</span></label>
+              <select id="beneficiary-type" name="typePersonne" formControlName="typePersonne">
+                @for (personType of personTypes; track personType) {
+                  <option [value]="personType">{{ personType === 'PHYSIQUE' ? 'Physique' : 'Morale' }}</option>
+                }
+              </select>
+              <small class="field-hint">Choisissez le statut du bénéficiaire.</small>
+            </div>
+
+            <div class="field field-wide">
+              <label for="beneficiary-rib">RIB <span aria-hidden="true">*</span></label>
+              <input
+                id="beneficiary-rib"
+                name="rib"
+                type="text"
+                formControlName="rib"
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="24"
+                placeholder="24 chiffres…"
+                [class.field-invalid]="hasError('rib')"
+                [attr.aria-invalid]="hasError('rib')"
+                aria-describedby="beneficiary-rib-hint beneficiary-rib-error"
+              />
+              <small id="beneficiary-rib-hint" class="field-hint">24 chiffres, le RIB entièrement nul est refusé.</small>
+              @if (hasError('rib')) {
+                <small id="beneficiary-rib-error" class="field-error">
+                  Le RIB doit contenir exactement 24 chiffres et ne peut pas être entièrement nul.
+                </small>
+              }
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <span class="required-note"><span aria-hidden="true">*</span> Champs obligatoires</span>
+            <button type="submit" class="button button-primary" [disabled]="saving()">
+              @if (saving()) {
+                <span class="spinner" aria-hidden="true"></span> Enregistrement…
+              } @else {
+                Enregistrer le bénéficiaire
+              }
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface-card list-card" aria-labelledby="beneficiary-list-title">
+    <div class="section-heading list-heading">
+      <div>
+        <span class="eyebrow">VOTRE CARNET</span>
+        <h2 id="beneficiary-list-title">Tous les bénéficiaires</h2>
+      </div>
+      @if (refreshing()) {
+        <span class="refresh-indicator" role="status"><span class="spinner spinner-small" aria-hidden="true"></span> Actualisation…</span>
+      } @else {
+        <button type="button" class="button button-quiet" (click)="reload()">Actualiser</button>
+      }
+    </div>
+
+    @if (loadError() && !formOpen()) {
+      <div class="inline-alert inline-alert-error" role="alert">{{ loadError() }}</div>
+    }
+    @if (projectionNotice()) {
+      <div class="inline-alert inline-alert-info" role="status">{{ projectionNotice() }}</div>
+    }
+
+    @if (loading()) {
+      <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span> Chargement des bénéficiaires…</div>
+    } @else if (loadError() && !loaded()) {
+      <div class="empty-state">
+        <span class="empty-mark" aria-hidden="true">!</span>
+        <h3>La liste n’est pas disponible</h3>
+        <p>Vérifiez la passerelle locale puis réessayez.</p>
+        <button type="button" class="button button-secondary" (click)="reload()">Réessayer</button>
+      </div>
+    } @else if (beneficiaries().length === 0) {
+      <div class="empty-state">
+        <span class="empty-mark" aria-hidden="true">+</span>
+        <h3>Votre carnet est encore vide</h3>
+        <p>Ajoutez un bénéficiaire pour pouvoir préparer votre premier virement.</p>
+        <button type="button" class="button button-secondary" (click)="formOpen.set(true)">Ajouter un contact</button>
+      </div>
+    } @else {
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Bénéficiaire</th>
+              <th scope="col">RIB</th>
+              <th scope="col">Type</th>
+              <th scope="col">Identifiant</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (beneficiary of beneficiaries(); track beneficiary.id) {
+              <tr [class.row-highlight]="highlightedId() === beneficiary.id">
+                <td>
+                  <div class="person-cell">
+                    <span class="person-avatar" aria-hidden="true">{{ beneficiary.prenom.charAt(0) }}{{ beneficiary.nom.charAt(0) }}</span>
+                    <span class="person-copy">
+                      <strong>{{ beneficiary.prenom }} {{ beneficiary.nom }}</strong>
+                      <small>{{ beneficiary.typePersonne === 'PHYSIQUE' ? 'Personne physique' : 'Personne morale' }}</small>
+                    </span>
+                  </div>
+                </td>
+                <td class="mono-cell">{{ maskedRib(beneficiary.rib) }}</td>
+                <td><span class="type-pill">{{ beneficiary.typePersonne === 'PHYSIQUE' ? 'Physique' : 'Morale' }}</span></td>
+                <td class="id-cell" translate="no">{{ beneficiary.id.slice(0, 8) }}…</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</section>

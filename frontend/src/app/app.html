@@ -1,0 +1,53 @@
+<a class="skip-link" href="#main-content">Aller au contenu principal</a>
+
+<div class="app-shell min-h-screen">
+  <aside class="sidebar flex flex-col" aria-label="Navigation principale">
+    <a class="brand" routerLink="/beneficiaries" aria-label="Rive, accueil">
+      <span class="brand-mark" aria-hidden="true">r.</span>
+      <span class="brand-copy">
+        <strong>rive</strong>
+        <small>ESPACE BANCAIRE</small>
+      </span>
+    </a>
+
+    <div class="sidebar-caption">GESTION QUOTIDIENNE</div>
+    <nav class="main-nav flex flex-col" aria-label="Sections">
+      <a routerLink="/beneficiaries" routerLinkActive="nav-link-active">
+        <span class="nav-index" aria-hidden="true">01</span>
+        <span>Bénéficiaires</span>
+      </a>
+      <a routerLink="/transfers" routerLinkActive="nav-link-active">
+        <span class="nav-index" aria-hidden="true">02</span>
+        <span>Virements</span>
+      </a>
+      <a routerLink="/assistant" routerLinkActive="nav-link-active">
+        <span class="nav-index" aria-hidden="true">03</span>
+        <span>Assistant</span>
+        <span class="nav-new">IA</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="sidebar-note">
+        <span class="connection-dot" aria-hidden="true"></span>
+        <span>
+          <strong>Passerelle locale</strong>
+          <small>localhost:8888</small>
+        </span>
+      </div>
+      <p>Environnement de démonstration</p>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <span class="topbar-context"><span class="topbar-dot" aria-hidden="true"></span> Espace de gestion</span>
+      <span class="topbar-date">POC · Services bancaires</span>
+    </header>
+
+    <main id="main-content" class="main-content min-w-0" tabindex="-1">
+      <router-outlet />
+    </main>
+    <app-toast-region />
+  </div>
+</div>
